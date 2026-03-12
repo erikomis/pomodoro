@@ -298,3 +298,62 @@ body {
 .toggle-btn.off .toggle-thumb { transform: translateX(0); }
 
 .save-btn { width: 100%; padding: 0.75rem; font-size: 0.9375rem; }
+
+/* ── Focus mode selector ──────────────────────────────────────────────────── */
+.focus-mode-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.focus-mode-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+  width: 100%;
+}
+.focus-mode-option:hover:not(.selected) {
+  border-color: #4f5b7a;
+  background: var(--surface2);
+}
+.focus-mode-option.selected {
+  border-color: var(--accent);
+  background: rgba(99, 102, 241, 0.1);
+}
+.focus-mode-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.focus-mode-option.selected .focus-mode-label { color: #a5b4fc; }
+.focus-mode-desc {
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* ── Distraction notice (non-blocking) ───────────────────────────────────── */
+.distraction-notice {
+  font-size: 0.78rem;
+  color: var(--warn);
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+  padding: 0.4rem 0.875rem;
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+/* Distraction variant of the blocked banner */
+.blocked-msg.distraction {
+  color: var(--warn);
+  background: rgba(250, 204, 21, 0.08);
+  border-color: rgba(250, 204, 21, 0.3);
+}
