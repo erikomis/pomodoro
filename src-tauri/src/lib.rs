@@ -3,9 +3,9 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use sysinfo::System;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 // ---------------------------------------------------------------------------
 // Distraction control constants
@@ -91,6 +91,18 @@ pub struct DistractionResult {
 
 /// Holds the AI service child process so it can be killed on exit.
 struct AiServiceProcess(Mutex<Option<Child>>);
+
+// ---------------------------------------------------------------------------
+// Native timer state (runs in Rust, not throttled by WebView)
+// ---------------------------------------------------------------------------
+
+#[derive(Default)]
+struct TimerInner {
+    running: bool,
+    time_left: u32, // seconds
+}
+
+struct TimerState(Arc<Mutex<TimerInner>>);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -347,6 +359,38 @@ async fn load_history(app: tauri::AppHandle) -> Result<Vec<Session>, String> {
 }
 
 // ---------------------------------------------------------------------------
+// Native timer commands
+// ---------------------------------------------------------------------------
+
+/// Start (or restart) the timer with the given duration in seconds.
+#[tauri::command]
+fn timer_start(state: tauri::State<'_, TimerState>, duration: u32) {
+    let mut inner = state.0.lock().unwrap();
+    inner.time_left = duration;
+    inner.running = true;
+}
+
+/// Pause the timer (keeps remaining time intact).
+#[tauri::command]
+fn timer_pause(state: tauri::State<'_, TimerState>) {
+    state.0.lock().unwrap().running = false;
+}
+
+/// Resume the timer from where it was paused.
+#[tauri::command]
+fn timer_resume(state: tauri::State<'_, TimerState>) {
+    state.0.lock().unwrap().running = true;
+}
+
+/// Stop the timer and clear remaining time.
+#[tauri::command]
+fn timer_reset(state: tauri::State<'_, TimerState>) {
+    let mut inner = state.0.lock().unwrap();
+    inner.running = false;
+    inner.time_left = 0;
+}
+
+// ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
@@ -357,6 +401,33 @@ pub fn run() {
         .setup(|app| {
             let child = start_ai_service();
             app.manage(AiServiceProcess(Mutex::new(child)));
+
+            // Spawn native timer — ticks every second from Rust, unaffected by
+            // WebView throttling when the window is in the background.
+            let timer_arc = Arc::new(Mutex::new(TimerInner::default()));
+            app.manage(TimerState(Arc::clone(&timer_arc)));
+            let app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    let time_left_opt = {
+                        let mut inner = timer_arc.lock().unwrap();
+                        if inner.running && inner.time_left > 0 {
+                            inner.time_left -= 1;
+                            if inner.time_left == 0 {
+                                inner.running = false;
+                            }
+                            Some(inner.time_left)
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(t) = time_left_opt {
+                        let _ = app_handle.emit("timer-tick", t);
+                    }
+                }
+            });
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -379,6 +450,10 @@ pub fn run() {
             save_config,
             save_session,
             load_history,
+            timer_start,
+            timer_pause,
+            timer_resume,
+            timer_reset,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
