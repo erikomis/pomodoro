@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   isPermissionGranted,
   requestPermission,
@@ -76,19 +77,21 @@ export default function TimerView({ config }) {
 
     if (phaseRef.current === "work") {
       // Persist this pomodoro
+      const focusSecs = Math.round(pomoFocusRef.current);
+      const goodSecs  = Math.round(pomoGoodRef.current);
       const session = {
         date: new Date().toISOString().slice(0, 10),
         timestamp: Math.floor(Date.now() / 1000),
         pomodoros: 1,
-        focusSecs: pomoFocusRef.current,
-        goodSecs: pomoGoodRef.current,
+        focusSecs,
+        goodSecs,
       };
       invoke("save_session", { session }).catch(console.error);
 
       // Update session display totals
       setSessionPomodoros((p) => p + 1);
-      setSessionFocusSecs((s) => s + pomoFocusRef.current);
-      setSessionGoodSecs((s) => s + pomoGoodRef.current);
+      setSessionFocusSecs((s) => s + focusSecs);
+      setSessionGoodSecs((s) => s + goodSecs);
 
       // Reset per-pomodoro accumulators
       pomoFocusRef.current = 0;
@@ -139,48 +142,56 @@ export default function TimerView({ config }) {
     prevDistractedRef.current = isDistracted;
   }, [isDistracted, running, phase, distractions, notify]);
 
-  // ── Timer tick ──
-  // posture and isDistracted are in the dep array so the interval restarts
-  // immediately when either state changes (unblocks right away on correction).
+  // ── Native Rust timer: listen for ticks emitted by the Rust background task ──
+  // Registered once on mount. The Rust timer is unaffected by WebView throttling
+  // so it keeps accurate time even when the window is minimised or in background.
   useEffect(() => {
-    if (!running) return;
+    let unlistenFn;
+    let active = true;
 
-    const id = setInterval(() => {
-      const cfg = configRef.current;
+    listen("timer-tick", (event) => {
+      const t = event.payload; // seconds remaining (already decremented by Rust)
 
-      const postureBlocked =
-        cfg.hardcoreMode &&
-        phaseRef.current === "work" &&
-        postureRef.current === "bad";
-
-      // Distractions block the timer only in hardcore focus mode.
-      const distractionBlocked =
-        cfg.focusMode === "hardcore" &&
-        phaseRef.current === "work" &&
-        isDistractedRef.current;
-
-      if (postureBlocked || distractionBlocked) return;
-
-      // Track per-pomodoro stats without extra state updates
+      // Accumulate per-pomodoro stats — tick only fires when Rust is running
+      // (i.e. not blocked), so every tick counts as one second of focused work.
       if (phaseRef.current === "work") {
         pomoFocusRef.current += 1;
         if (postureRef.current === "good") pomoGoodRef.current += 1;
       }
 
-      setTimeLeft((t) => {
-        if (t <= 1) {
-          onPhaseComplete.current();
-          return 0;
-        }
-        return t - 1;
-      });
-    }, 1000);
+      setTimeLeft(t);
 
-    return () => clearInterval(id);
-  }, [running, posture, isDistracted]);
+      if (t === 0) {
+        onPhaseComplete.current();
+      }
+    }).then((fn) => {
+      if (active) unlistenFn = fn;
+      else fn(); // already unmounted — immediately unlisten
+    });
+
+    return () => {
+      active = false;
+      if (unlistenFn) unlistenFn();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Sync Rust timer with posture/distraction blocking ──
+  // When the user is running but blocked, pause the Rust timer so it doesn't
+  // count down. Resume immediately when the block clears.
+  useEffect(() => {
+    if (!running) return;
+
+    const cfg = configRef.current;
+    const blocked =
+      (cfg.hardcoreMode && phaseRef.current === "work" && posture === "bad") ||
+      (cfg.focusMode === "hardcore" && phaseRef.current === "work" && isDistracted);
+
+    invoke(blocked ? "timer_pause" : "timer_resume");
+  }, [posture, isDistracted, running]);
 
   // ── Reset ──
   const handleReset = () => {
+    invoke("timer_reset");
     setRunning(false);
     setPhase("work");
     setTimeLeft(config.workDuration);
@@ -191,6 +202,17 @@ export default function TimerView({ config }) {
     pomodorosDoneRef.current = 0;
     pomoFocusRef.current = 0;
     pomoGoodRef.current = 0;
+  };
+
+  // ── Start / Pause ──
+  const handleStartPause = () => {
+    if (running) {
+      invoke("timer_pause");
+      setRunning(false);
+    } else {
+      invoke("timer_start", { duration: timeLeft });
+      setRunning(true);
+    }
   };
 
   const postureBlocked =
@@ -271,7 +293,7 @@ export default function TimerView({ config }) {
       </div>
 
       <div className="controls">
-        <button className="btn primary" onClick={() => setRunning((r) => !r)}>
+        <button className="btn primary" onClick={handleStartPause}>
           {running ? "Pausar" : "Iniciar"}
         </button>
         <button className="btn secondary" onClick={handleReset}>
