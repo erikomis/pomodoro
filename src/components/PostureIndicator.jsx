@@ -5,7 +5,7 @@ const INFO = {
   unknown: { color: "#64748b", label: "Aguardando câmera...",     symbol: "?" },
 };
 
-export default function PostureIndicator({ posture, angle }) {
+export default function PostureIndicator({ posture, score }) {
   const { color, label, symbol } = INFO[posture] ?? INFO.unknown;
 
   return (
@@ -17,7 +17,7 @@ export default function PostureIndicator({ posture, angle }) {
         {symbol}
       </span>
       <span className="posture-label">{label}</span>
-      {angle > 0 && <span className="posture-angle">{angle}°</span>}
+      {score > 0 && <span className="posture-angle">{score}/100</span>}
     </div>
   );
 }

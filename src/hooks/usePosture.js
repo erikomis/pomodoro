@@ -15,7 +15,7 @@ const WS_RECONNECT_MS = 3000;
  */
 export function usePosture(config, active) {
   const [posture, setPosture] = useState("unknown");
-  const [angle, setAngle] = useState(0);
+  const [score, setScore] = useState(0);
 
   const wsRef = useRef(null);
   const fallbackRef = useRef(null);
@@ -28,7 +28,7 @@ export function usePosture(config, active) {
 
   const applyResult = useCallback((data) => {
     setPosture(data.posture ?? "unknown");
-    setAngle(data.angle ?? 0);
+    setScore(data.score ?? 0);
   }, []);
 
   // HTTP fallback
@@ -104,7 +104,7 @@ export function usePosture(config, active) {
     }
     stopFallback();
     setPosture("unknown");
-    setAngle(0);
+    setScore(0);
   }, [stopFallback]);
 
   useEffect(() => {
@@ -116,5 +116,5 @@ export function usePosture(config, active) {
     return disconnect;
   }, [active, connect, disconnect]);
 
-  return { posture, angle };
+  return { posture, score };
 }
