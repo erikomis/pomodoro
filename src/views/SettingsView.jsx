@@ -85,20 +85,20 @@ export default function SettingsView({ config, onSave }) {
       <div className="settings-group">
         <h3>Postura</h3>
 
-        <SettingRow label="Ângulo mínimo — boa (°)">
+        <SettingRow label="Score mínimo — boa postura (0-100)">
           <NumberInput
             value={local.postureThresholdGood}
-            min={120}
-            max={180}
+            min={50}
+            max={100}
             onChange={(v) => set("postureThresholdGood", v)}
           />
         </SettingRow>
 
-        <SettingRow label="Ângulo mínimo — alerta (°)">
+        <SettingRow label="Score mínimo — alerta (0-100)">
           <NumberInput
             value={local.postureThresholdWarning}
-            min={100}
-            max={179}
+            min={20}
+            max={99}
             onChange={(v) => set("postureThresholdWarning", v)}
           />
         </SettingRow>
