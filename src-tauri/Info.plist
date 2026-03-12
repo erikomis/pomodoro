@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSCameraUsageDescription</key>
+    <string>PosturePomodoro precisa da câmera para analisar sua postura em tempo real. Nenhuma imagem é armazenada ou transmitida.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>PosturePomodoro não usa o microfone.</string>
+</dict>
+</plist>
