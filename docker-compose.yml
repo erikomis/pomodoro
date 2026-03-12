@@ -1,0 +1,17 @@
+version: "3.8"
+
+services:
+  ai-service:
+    build: ./ai-service
+    ports:
+      - "8000:8000"
+    # On Linux, pass the webcam device to the container.
+    # On macOS, the AI service must run natively (see README).
+    # devices:
+    #   - /dev/video0:/dev/video0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
