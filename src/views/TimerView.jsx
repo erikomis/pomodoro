@@ -30,7 +30,7 @@ export default function TimerView({ config }) {
   const [pomodorosDone, setPomodorosDone] = useState(0);
 
   // Posture via WebSocket (falls back to HTTP polling)
-  const { posture, angle } = usePosture(config, running && phase === "work");
+  const { posture, score } = usePosture(config, running && phase === "work");
 
   // Distraction monitoring (music / blocked apps)
   const { distractions, isDistracted } = useDistractions(
@@ -258,7 +258,7 @@ export default function TimerView({ config }) {
           </div>
         )}
 
-      <PostureIndicator posture={posture} angle={angle} />
+      <PostureIndicator posture={posture} score={score} />
 
       {/* Progress dots toward next long break */}
       <div className="pomo-dots">
