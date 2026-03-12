@@ -39,26 +39,51 @@ app.add_middleware(
 # Shared state
 # ---------------------------------------------------------------------------
 _lock = threading.Lock()
-_latest: dict = {"posture": "unknown", "angle": 0}
+_latest: dict = {"posture": "unknown", "score": 0}
 _running = True
 
 
 # ---------------------------------------------------------------------------
-# Geometry
+# Geometry – frontal-camera posture score
 # ---------------------------------------------------------------------------
 
-def _angle(a: list, b: list, c: list) -> float:
-    """Angle at point *b* formed by the segments b→a and b→c."""
-    a, b, c = np.array(a), np.array(b), np.array(c)
-    rad = math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(a[1] - b[1], a[0] - b[0])
-    deg = abs(math.degrees(rad))
-    return 360 - deg if deg > 180 else deg
+def _frontal_score(lm) -> float | None:
+    """
+    Returns a posture score 0-100 suited for a front-facing camera.
+
+    Metrics (all in MediaPipe normalised coords [0, 1]):
+      1. Head height (70 %) – nose Y relative to shoulder midpoint,
+         normalised by shoulder width. Detects looking-down / forward lean.
+      2. Shoulder symmetry (30 %) – left/right shoulder height difference,
+         normalised by shoulder width. Detects lateral tilt.
+    """
+    nose       = (lm[0].x,  lm[0].y)
+    l_shoulder = (lm[11].x, lm[11].y)
+    r_shoulder = (lm[12].x, lm[12].y)
+
+    shoulder_width = abs(l_shoulder[0] - r_shoulder[0])
+    if shoulder_width < 0.05:   # person too far / landmarks unreliable
+        return None
+
+    shoulder_mid_y = (l_shoulder[1] + r_shoulder[1]) / 2.0
+
+    # 1. Head height: positive when nose is above shoulder line (y axis is inverted)
+    head_ratio = (shoulder_mid_y - nose[1]) / shoulder_width
+    # Upright ~0.5-1.2; looking-down / slouching ~0-0.2
+    head_score = min(1.0, max(0.0, (head_ratio - 0.1) / 0.6))
+
+    # 2. Shoulder tilt: 0 = level, increases with lean
+    tilt_ratio = abs(l_shoulder[1] - r_shoulder[1]) / shoulder_width
+    # Level ~0; bad tilt ~0.25+
+    tilt_score = min(1.0, max(0.0, 1.0 - tilt_ratio / 0.20))
+
+    return round((0.70 * head_score + 0.30 * tilt_score) * 100)
 
 
-def _classify(angle: float, good: float = 170.0, warning: float = 150.0) -> str:
-    if angle >= good:
+def _classify(score: float, good: float = 80.0, warning: float = 60.0) -> str:
+    if score >= good:
         return "good"
-    if angle >= warning:
+    if score >= warning:
         return "warning"
     return "bad"
 
@@ -101,17 +126,16 @@ def _capture_loop() -> None:
                 continue
 
             lm = result.pose_landmarks[0]
-            h, w = frame.shape[:2]
 
-            # Landmark indices: 0=nose, 11=left_shoulder, 23=left_hip
-            nose       = [lm[0].x * w,  lm[0].y * h]
-            l_shoulder = [lm[11].x * w, lm[11].y * h]
-            l_hip      = [lm[23].x * w, lm[23].y * h]
-
-            angle = _angle(nose, l_shoulder, l_hip)
+            # Landmarks used: 0=nose, 11=left_shoulder, 12=right_shoulder
+            score = _frontal_score(lm)
+            if score is None:
+                with _lock:
+                    _latest.update({"posture": "unknown", "score": 0, "error": None})
+                continue
 
             with _lock:
-                _latest.update({"posture": None, "angle": round(angle, 1), "error": None})
+                _latest.update({"posture": None, "score": score, "error": None})
 
     cap.release()
 
@@ -138,21 +162,21 @@ async def shutdown() -> None:
 
 @app.get("/posture")
 async def get_posture(
-    threshold_good: float = 170.0,
-    threshold_warning: float = 150.0,
+    threshold_good: float = 80.0,
+    threshold_warning: float = 60.0,
 ):
     with _lock:
         result = dict(_latest)
 
-    angle = result.get("angle", 0)
+    score = result.get("score", 0)
 
     if result.get("error"):
-        return {"posture": "unknown", "angle": 0, "error": result["error"]}
+        return {"posture": "unknown", "score": 0, "error": result["error"]}
 
-    if angle == 0:
-        return {"posture": "unknown", "angle": 0}
+    if score == 0:
+        return {"posture": "unknown", "score": 0}
 
-    result["posture"] = _classify(angle, threshold_good, threshold_warning)
+    result["posture"] = _classify(score, threshold_good, threshold_warning)
     return result
 
 
@@ -168,8 +192,8 @@ async def health():
 @app.websocket("/ws/posture")
 async def posture_stream(
     ws: WebSocket,
-    threshold_good: float = 170.0,
-    threshold_warning: float = 150.0,
+    threshold_good: float = 80.0,
+    threshold_warning: float = 60.0,
 ):
     """
     Connect once; receive posture updates at ~1 Hz.
@@ -181,16 +205,16 @@ async def posture_stream(
             with _lock:
                 result = dict(_latest)
 
-            angle = result.get("angle", 0)
+            score = result.get("score", 0)
 
             if result.get("error"):
-                payload = {"posture": "unknown", "angle": 0, "error": result["error"]}
-            elif angle == 0:
-                payload = {"posture": "unknown", "angle": 0}
+                payload = {"posture": "unknown", "score": 0, "error": result["error"]}
+            elif score == 0:
+                payload = {"posture": "unknown", "score": 0}
             else:
                 payload = {
-                    "posture": _classify(angle, threshold_good, threshold_warning),
-                    "angle": angle,
+                    "posture": _classify(score, threshold_good, threshold_warning),
+                    "score": score,
                 }
 
             await ws.send_json(payload)
