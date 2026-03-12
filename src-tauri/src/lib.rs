@@ -56,8 +56,8 @@ impl AppConfig {
             break_duration: 5 * 60,
             long_break_duration: 15 * 60,
             pomodoros_until_long_break: 4,
-            posture_threshold_good: 170.0,
-            posture_threshold_warning: 150.0,
+            posture_threshold_good: 80.0,
+            posture_threshold_warning: 60.0,
             hardcore_mode: true,
             focus_mode: "hardcore".to_string(),
             notifications_enabled: true,
@@ -275,8 +275,8 @@ async fn check_posture(
     threshold_good: Option<f64>,
     threshold_warning: Option<f64>,
 ) -> Result<serde_json::Value, String> {
-    let good = threshold_good.unwrap_or(170.0);
-    let warning = threshold_warning.unwrap_or(150.0);
+    let good = threshold_good.unwrap_or(80.0);
+    let warning = threshold_warning.unwrap_or(60.0);
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(3))
