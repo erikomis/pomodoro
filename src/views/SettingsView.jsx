@@ -1,5 +1,29 @@
 import { useState } from "react";
 
+const FOCUS_MODES = [
+  {
+    value: "none",
+    label: "Desativado",
+    description: "Sem controle de distrações.",
+  },
+  {
+    value: "deepFocus",
+    label: "Deep Focus",
+    description: "Pausa Spotify, Apple Music e YouTube Music automaticamente.",
+  },
+  {
+    value: "videoAula",
+    label: "Video Aula",
+    description: "Pausa música; YouTube e plataformas de aula são permitidos.",
+  },
+  {
+    value: "hardcore",
+    label: "Hardcore",
+    description:
+      "Pausa música e bloqueia apps de redes sociais. Timer congela até fechar distrações.",
+  },
+];
+
 export default function SettingsView({ config, onSave }) {
   const [local, setLocal] = useState({ ...config });
   const [saved, setSaved] = useState(false);
@@ -94,11 +118,20 @@ export default function SettingsView({ config, onSave }) {
         </p>
       </div>
 
+      {/* Distraction control */}
+      <div className="settings-group">
+        <h3>Controle de Distrações</h3>
+        <FocusModeSelector
+          value={local.focusMode ?? "none"}
+          onChange={(v) => set("focusMode", v)}
+        />
+      </div>
+
       {/* Behaviour */}
       <div className="settings-group">
         <h3>Comportamento</h3>
 
-        <SettingRow label="Hardcore Focus Mode">
+        <SettingRow label="Postura trava o timer">
           <Toggle
             checked={local.hardcoreMode}
             onChange={(v) => set("hardcoreMode", v)}
@@ -116,6 +149,23 @@ export default function SettingsView({ config, onSave }) {
       <button className="btn primary save-btn" onClick={handleSave}>
         {saved ? "Salvo!" : "Salvar configurações"}
       </button>
+    </div>
+  );
+}
+
+function FocusModeSelector({ value, onChange }) {
+  return (
+    <div className="focus-mode-selector">
+      {FOCUS_MODES.map((mode) => (
+        <button
+          key={mode.value}
+          className={`focus-mode-option ${value === mode.value ? "selected" : ""}`}
+          onClick={() => onChange(mode.value)}
+        >
+          <span className="focus-mode-label">{mode.label}</span>
+          <span className="focus-mode-desc">{mode.description}</span>
+        </button>
+      ))}
     </div>
   );
 }

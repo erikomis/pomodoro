@@ -7,6 +7,8 @@ import {
 } from "@tauri-apps/plugin-notification";
 import PostureIndicator from "../components/PostureIndicator";
 import { usePosture } from "../hooks/usePosture";
+import { useDistractions } from "../hooks/useDistractions";
+import { useAlertSound } from "../hooks/useAlertSound";
 
 function fmt(secs) {
   const m = Math.floor(secs / 60).toString().padStart(2, "0");
@@ -30,10 +32,18 @@ export default function TimerView({ config }) {
   // Posture via WebSocket (falls back to HTTP polling)
   const { posture, angle } = usePosture(config, running && phase === "work");
 
+  // Distraction monitoring (music / blocked apps)
+  const { distractions, isDistracted } = useDistractions(
+    config.focusMode ?? "none",
+    running && phase === "work"
+  );
+
   // ── Refs for use inside closures (avoid stale state) ──
   const phaseRef = useRef(phase);
   const postureRef = useRef(posture);
   const prevPostureRef = useRef(posture);
+  const isDistractedRef = useRef(isDistracted);
+  const prevDistractedRef = useRef(false);
   const configRef = useRef(config);
   const pomodorosDoneRef = useRef(0);
   // Per-pomodoro accumulators (no re-render per tick)
@@ -43,6 +53,7 @@ export default function TimerView({ config }) {
   phaseRef.current = phase;
   postureRef.current = posture;
   configRef.current = config;
+  isDistractedRef.current = isDistracted;
 
   // ── Notifications ──
   const notify = useCallback(async (title, body) => {
@@ -113,19 +124,42 @@ export default function TimerView({ config }) {
     prevPostureRef.current = posture;
   }, [posture, notify]);
 
+  // ── Notify on distraction detection ──
+  useEffect(() => {
+    if (!prevDistractedRef.current && isDistracted && running && phase === "work") {
+      const names = [
+        ...distractions.musicPaused,
+        ...distractions.appsDetected,
+      ].join(", ");
+      notify(
+        "Distração detectada",
+        names ? `${names} pausado. Modo foco ativo.` : "Distração pausada. Modo foco ativo."
+      );
+    }
+    prevDistractedRef.current = isDistracted;
+  }, [isDistracted, running, phase, distractions, notify]);
+
   // ── Timer tick ──
-  // posture is in the dep array so the interval restarts when posture changes,
-  // which allows the timer to unblock immediately when posture is corrected.
+  // posture and isDistracted are in the dep array so the interval restarts
+  // immediately when either state changes (unblocks right away on correction).
   useEffect(() => {
     if (!running) return;
 
     const id = setInterval(() => {
       const cfg = configRef.current;
-      const blocked =
+
+      const postureBlocked =
         cfg.hardcoreMode &&
         phaseRef.current === "work" &&
         postureRef.current === "bad";
-      if (blocked) return;
+
+      // Distractions block the timer only in hardcore focus mode.
+      const distractionBlocked =
+        cfg.focusMode === "hardcore" &&
+        phaseRef.current === "work" &&
+        isDistractedRef.current;
+
+      if (postureBlocked || distractionBlocked) return;
 
       // Track per-pomodoro stats without extra state updates
       if (phaseRef.current === "work") {
@@ -143,7 +177,7 @@ export default function TimerView({ config }) {
     }, 1000);
 
     return () => clearInterval(id);
-  }, [running, posture]);
+  }, [running, posture, isDistracted]);
 
   // ── Reset ──
   const handleReset = () => {
@@ -159,8 +193,16 @@ export default function TimerView({ config }) {
     pomoGoodRef.current = 0;
   };
 
-  const isBlocked =
+  const postureBlocked =
     config.hardcoreMode && phase === "work" && running && posture === "bad";
+
+  const distractionBlocked =
+    config.focusMode === "hardcore" && phase === "work" && running && isDistracted;
+
+  const isBlocked = postureBlocked || distractionBlocked;
+
+  // Toca bipe a cada 4s enquanto o timer estiver bloqueado.
+  useAlertSound(isBlocked);
 
   const focusScore =
     sessionFocusSecs > 0
@@ -169,6 +211,15 @@ export default function TimerView({ config }) {
 
   const dotsTotal = config.pomodorosUntilLongBreak;
   const dotsFilled = pomodorosDone % dotsTotal;
+
+  // Build distraction label for the warning banner.
+  const distractionLabel = [
+    ...distractions.musicPaused,
+    ...(distractions.musicDetected.filter(
+      (a) => !distractions.musicPaused.includes(a)
+    )),
+    ...distractions.appsDetected,
+  ].join(", ");
 
   return (
     <div className="timer-view">
@@ -180,11 +231,32 @@ export default function TimerView({ config }) {
         {fmt(timeLeft)}
       </div>
 
-      {isBlocked && (
+      {postureBlocked && (
         <div className="blocked-msg">
           Endireite-se para continuar o Pomodoro.
         </div>
       )}
+
+      {distractionBlocked && (
+        <div className="blocked-msg distraction">
+          {distractionLabel
+            ? `${distractionLabel} — feche para continuar.`
+            : "Feche as distrações para continuar."}
+        </div>
+      )}
+
+      {/* Non-blocking distraction notice (deepFocus / videoAula modes) */}
+      {!distractionBlocked &&
+        isDistracted &&
+        running &&
+        phase === "work" &&
+        config.focusMode !== "none" && (
+          <div className="distraction-notice">
+            {distractionLabel
+              ? `${distractionLabel} pausado`
+              : "Música pausada"}
+          </div>
+        )}
 
       <PostureIndicator posture={posture} angle={angle} />
 
