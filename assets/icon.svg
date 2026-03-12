@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Background -->
+  <rect width="1024" height="1024" rx="220" fill="#0f172a"/>
+
+  <!-- Tomato body -->
+  <circle cx="512" cy="560" r="320" fill="#f87171"/>
+
+  <!-- Tomato highlight -->
+  <ellipse cx="420" cy="460" rx="90" ry="60" fill="rgba(255,255,255,0.25)" transform="rotate(-20 420 460)"/>
+
+  <!-- Stem -->
+  <rect x="492" y="200" width="40" height="110" rx="20" fill="#4ade80"/>
+
+  <!-- Leaf left -->
+  <ellipse cx="430" cy="230" rx="80" ry="28" fill="#4ade80" transform="rotate(-35 430 230)"/>
+
+  <!-- Leaf right -->
+  <ellipse cx="594" cy="230" rx="80" ry="28" fill="#4ade80" transform="rotate(35 594 230)"/>
+
+  <!-- Clock face (white circle) -->
+  <circle cx="512" cy="580" r="180" fill="white" opacity="0.95"/>
+
+  <!-- Clock center dot -->
+  <circle cx="512" cy="580" r="12" fill="#0f172a"/>
+
+  <!-- Clock hour hand (pointing ~10 o'clock) -->
+  <line x1="512" y1="580" x2="452" y2="490" stroke="#0f172a" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- Clock minute hand (pointing ~2 o'clock) -->
+  <line x1="512" y1="580" x2="600" y2="500" stroke="#6366f1" stroke-width="14" stroke-linecap="round"/>
+
+  <!-- Clock tick marks -->
+  <line x1="512" y1="408" x2="512" y2="430" stroke="#334155" stroke-width="10" stroke-linecap="round"/>
+  <line x1="512" y1="730" x2="512" y2="752" stroke="#334155" stroke-width="10" stroke-linecap="round"/>
+  <line x1="340" y1="580" x2="362" y2="580" stroke="#334155" stroke-width="10" stroke-linecap="round"/>
+  <line x1="662" y1="580" x2="684" y2="580" stroke="#334155" stroke-width="10" stroke-linecap="round"/>
+</svg>
