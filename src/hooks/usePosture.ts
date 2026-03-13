@@ -1,47 +1,42 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import type { AppConfig, PostureStatus } from "@/types";
+import { api } from "@/types";
 
 const WS_URL = "ws://127.0.0.1:8000/ws/posture";
 const FALLBACK_INTERVAL_MS = 2000;
 const WS_RECONNECT_MS = 3000;
 
-/**
- * Connects to the AI service WebSocket and exposes the latest posture state.
- * Falls back to HTTP polling if WebSocket is unavailable.
- *
- * @param {object} config  - AppConfig (needs postureThresholdGood/Warning)
- * @param {boolean} active - Only polls/connects when true
- * @returns {{ posture: string, angle: number }}
- */
-export function usePosture(config, active) {
-  const [posture, setPosture] = useState("unknown");
+export function usePosture(
+  config: AppConfig,
+  active: boolean
+): { posture: PostureStatus; score: number } {
+  const [posture, setPosture] = useState<PostureStatus>("unknown");
   const [score, setScore] = useState(0);
 
-  const wsRef = useRef(null);
-  const fallbackRef = useRef(null);
-  const reconnectRef = useRef(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const fallbackRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRef = useRef(active);
   const configRef = useRef(config);
 
   activeRef.current = active;
   configRef.current = config;
 
-  const applyResult = useCallback((data) => {
+  const applyResult = useCallback((data: { posture?: PostureStatus; score?: number }) => {
     setPosture(data.posture ?? "unknown");
     setScore(data.score ?? 0);
   }, []);
 
-  // HTTP fallback
   const startFallback = useCallback(() => {
     if (fallbackRef.current) return;
     fallbackRef.current = setInterval(async () => {
       if (!activeRef.current) return;
       try {
         const cfg = configRef.current;
-        const res = await invoke("check_posture", {
-          thresholdGood: cfg.postureThresholdGood,
-          thresholdWarning: cfg.postureThresholdWarning,
-        });
+        const res = await api.checkPosture(
+          cfg.postureThresholdGood,
+          cfg.postureThresholdWarning
+        );
         applyResult(res);
       } catch {
         setPosture("unknown");
@@ -56,7 +51,6 @@ export function usePosture(config, active) {
     }
   }, []);
 
-  // WebSocket connection
   const connect = useCallback(() => {
     if (wsRef.current) return;
 
@@ -65,24 +59,19 @@ export function usePosture(config, active) {
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
-    ws.onopen = () => {
-      stopFallback(); // WS is live, no need for polling
-    };
+    ws.onopen = () => stopFallback();
 
     ws.onmessage = (evt) => {
       try {
-        applyResult(JSON.parse(evt.data));
+        applyResult(JSON.parse(evt.data) as { posture?: PostureStatus; score?: number });
       } catch {}
     };
 
-    ws.onerror = () => {
-      startFallback(); // WS failed, use HTTP polling
-    };
+    ws.onerror = () => startFallback();
 
     ws.onclose = () => {
       wsRef.current = null;
       startFallback();
-      // Try to reconnect after a delay
       if (activeRef.current) {
         reconnectRef.current = setTimeout(() => {
           reconnectRef.current = null;
@@ -98,7 +87,7 @@ export function usePosture(config, active) {
       reconnectRef.current = null;
     }
     if (wsRef.current) {
-      wsRef.current.onclose = null; // prevent reconnect loop
+      wsRef.current.onclose = null;
       wsRef.current.close();
       wsRef.current = null;
     }
