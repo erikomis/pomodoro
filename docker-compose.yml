@@ -1,17 +1,26 @@
 version: "3.8"
 
+# Base compose file — works on all platforms (no webcam passthrough).
+#
+# Platform notes:
+#   Linux:   use the overlay:  docker compose -f docker-compose.yml -f docker-compose.linux.yml up
+#   Windows: webcam passthrough requires WSL2 + usbipd-win (see README).
+#            Easier: run the AI service natively (see scripts/setup-ai-service.ps1).
+#   macOS:   webcam cannot be passed to Docker; always run the AI service natively.
+#            Run: bash scripts/setup-ai-service.sh && cd ai-service && uvicorn main:app ...
+
 services:
   ai-service:
     build: ./ai-service
     ports:
       - "8000:8000"
-    # On Linux, pass the webcam device to the container.
-    # On macOS, the AI service must run natively (see README).
-    # devices:
-    #   - /dev/video0:/dev/video0
+    environment:
+      # Index of the webcam device to use (0 = first camera).
+      - WEBCAM_INDEX=${WEBCAM_INDEX:-0}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
       timeout: 5s
       retries: 3
+      start_period: 15s

@@ -1,0 +1,20 @@
+version: "3.8"
+
+# Linux overlay — enables webcam passthrough into the container.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.linux.yml up
+#
+# To use a specific camera device (default: /dev/video0):
+#   WEBCAM_DEVICE=/dev/video2 docker compose -f docker-compose.yml -f docker-compose.linux.yml up
+#
+# List available cameras:
+#   ls /dev/video*
+
+services:
+  ai-service:
+    devices:
+      - ${WEBCAM_DEVICE:-/dev/video0}:/dev/video0
+    group_add:
+      # Allow the container user to access video devices without running as root.
+      - video
