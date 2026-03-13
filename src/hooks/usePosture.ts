@@ -5,6 +5,13 @@ import { api } from "@/types";
 const WS_URL = "ws://127.0.0.1:8000/ws/posture";
 const FALLBACK_INTERVAL_MS = 2000;
 const WS_RECONNECT_MS = 3000;
+const SCORE_WINDOW = 5;
+
+function scoreToPosture(score: number, thresholdGood: number, thresholdWarning: number): PostureStatus {
+  if (score >= thresholdGood) return "good";
+  if (score >= thresholdWarning) return "warning";
+  return "bad";
+}
 
 export function usePosture(
   config: AppConfig,
@@ -18,13 +25,25 @@ export function usePosture(
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRef = useRef(active);
   const configRef = useRef(config);
+  const scoreBufferRef = useRef<number[]>([]);
 
   activeRef.current = active;
   configRef.current = config;
 
   const applyResult = useCallback((data: { posture?: PostureStatus; score?: number }) => {
-    setPosture(data.posture ?? "unknown");
-    setScore(data.score ?? 0);
+    if (data.score === undefined && data.posture === undefined) return;
+
+    const rawScore = data.score ?? 0;
+    const buf = scoreBufferRef.current;
+    buf.push(rawScore);
+    if (buf.length > SCORE_WINDOW) buf.shift();
+
+    const smoothed = buf.reduce((a, b) => a + b, 0) / buf.length;
+    const cfg = configRef.current;
+    const smoothedPosture = scoreToPosture(smoothed, cfg.postureThresholdGood, cfg.postureThresholdWarning);
+
+    setScore(Math.round(smoothed));
+    setPosture(smoothedPosture);
   }, []);
 
   const startFallback = useCallback(() => {
@@ -92,6 +111,7 @@ export function usePosture(
       wsRef.current = null;
     }
     stopFallback();
+    scoreBufferRef.current = [];
     setPosture("unknown");
     setScore(0);
   }, [stopFallback]);
