@@ -94,6 +94,10 @@ export default function SettingsView({ config, onSave }: Props) {
         <SettingRow label="Notificações do sistema">
           <Toggle checked={local.notificationsEnabled} onChange={(v) => set("notificationsEnabled", v)} />
         </SettingRow>
+
+        <SettingRow label="Ruído branco durante o foco">
+          <Toggle checked={local.whiteNoiseEnabled} onChange={(v) => set("whiteNoiseEnabled", v)} />
+        </SettingRow>
       </div>
 
       <button
