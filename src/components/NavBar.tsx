@@ -1,20 +1,33 @@
-const ITEMS = [
-  { id: "timer", label: "Timer", icon: TimerIcon },
-  { id: "stats", label: "Stats", icon: ChartIcon },
+import React from "react";
+import { cn } from "@/lib/cn";
+
+export type ViewId = "timer" | "stats" | "settings";
+
+interface Props {
+  current: ViewId;
+  onChange: (view: ViewId) => void;
+}
+
+const ITEMS: { id: ViewId; label: string; icon: () => React.ReactElement }[] = [
+  { id: "timer",    label: "Timer",  icon: TimerIcon },
+  { id: "stats",    label: "Stats",  icon: ChartIcon },
   { id: "settings", label: "Config", icon: GearIcon },
 ];
 
-export default function NavBar({ current, onChange }) {
+export default function NavBar({ current, onChange }: Props) {
   return (
-    <nav className="navbar">
+    <nav className="flex bg-surface border-t border-border h-14 shrink-0">
       {ITEMS.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
-          className={`nav-item ${current === id ? "active" : ""}`}
+          className={cn(
+            "flex-1 flex flex-col items-center justify-center gap-0.5 bg-transparent border-0 cursor-pointer transition-colors duration-150",
+            current === id ? "text-accent" : "text-muted hover:text-text"
+          )}
           onClick={() => onChange(id)}
         >
           <Icon />
-          <span className="nav-label">{label}</span>
+          <span className="text-[0.65rem] font-semibold tracking-[0.04em]">{label}</span>
         </button>
       ))}
     </nav>
