@@ -1,29 +1,50 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   isPermissionGranted,
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
-import type { AppConfig } from "@/types";
+import type { AppConfig, Session } from "@/types";
 import { api } from "@/types";
 import { usePosture } from "./usePosture";
 import { useDistractions } from "./useDistractions";
 import { useAlertSound } from "./useAlertSound";
+import { useWhiteNoise } from "./useWhiteNoise";
 
 export function useTimer(config: AppConfig) {
   const [phase, setPhase] = useState<"work" | "break">("work");
   const [timeLeft, setTimeLeft] = useState(config.workDuration);
   const [running, setRunning] = useState(false);
-  const [sessionPomodoros, setSessionPomodoros] = useState(0);
-  const [sessionFocusSecs, setSessionFocusSecs] = useState(0);
-  const [sessionGoodSecs, setSessionGoodSecs] = useState(0);
+  const [todaySessions, setTodaySessions] = useState<Session[]>([]);
   const [pomodorosDone, setPomodorosDone] = useState(0);
 
   const { posture, score } = usePosture(config, running && phase === "work");
   const { distractions, isDistracted } = useDistractions(
     config.focusMode ?? "none",
     running && phase === "work"
+  );
+
+  // Load today's sessions from history on mount
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    api.loadHistory().then((history) => {
+      setTodaySessions(history.filter((s) => s.date === today));
+    }).catch(console.error);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Derive session totals from todaySessions
+  const sessionPomodoros = useMemo(
+    () => todaySessions.reduce((a, s) => a + s.pomodoros, 0),
+    [todaySessions]
+  );
+  const sessionFocusSecs = useMemo(
+    () => todaySessions.reduce((a, s) => a + s.focusSecs, 0),
+    [todaySessions]
+  );
+  const sessionGoodSecs = useMemo(
+    () => todaySessions.reduce((a, s) => a + s.goodSecs, 0),
+    [todaySessions]
   );
 
   const phaseRef = useRef(phase);
@@ -71,17 +92,15 @@ export function useTimer(config: AppConfig) {
     if (phaseRef.current === "work") {
       const focusSecs = Math.round(pomoFocusRef.current);
       const goodSecs = Math.round(pomoGoodRef.current);
-      api.saveSession({
+      const newSession: Session = {
         date: new Date().toISOString().slice(0, 10),
         timestamp: Math.floor(Date.now() / 1000),
         pomodoros: 1,
         focusSecs,
         goodSecs,
-      }).catch(console.error);
-
-      setSessionPomodoros((p) => p + 1);
-      setSessionFocusSecs((s) => s + focusSecs);
-      setSessionGoodSecs((s) => s + goodSecs);
+      };
+      api.saveSession(newSession).catch(console.error);
+      setTodaySessions((prev) => [...prev, newSession]);
       pomoFocusRef.current = 0;
       pomoGoodRef.current = 0;
 
@@ -185,6 +204,7 @@ export function useTimer(config: AppConfig) {
   const isBlocked = postureBlocked || distractionBlocked;
 
   useAlertSound(isBlocked);
+  useWhiteNoise(running && phase === "work" && config.whiteNoiseEnabled);
 
   // ---------------------------------------------------------------------------
   // Handlers
@@ -205,13 +225,11 @@ export function useTimer(config: AppConfig) {
     setRunning(false);
     setPhase("work");
     setTimeLeft(configRef.current.workDuration);
-    setSessionPomodoros(0);
-    setSessionFocusSecs(0);
-    setSessionGoodSecs(0);
     setPomodorosDone(0);
     pomodorosDoneRef.current = 0;
     pomoFocusRef.current = 0;
     pomoGoodRef.current = 0;
+    // todaySessions is NOT reset — it reflects saved history for the day
   };
 
   // ---------------------------------------------------------------------------
