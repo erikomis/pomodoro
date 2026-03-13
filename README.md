@@ -12,6 +12,7 @@ O timer **pausa automaticamente** quando a postura está incorreta. No **Hardcor
 - Detecção de postura em tempo real via MediaPipe (score 0–100 baseado em altura da cabeça e simetria dos ombros)
 - Hardcore Focus Mode — timer bloqueado enquanto a postura estiver ruim
 - Controle de distrações — pausa apps de música (Deep Focus) ou bloqueia apps como Spotify, Discord e Netflix (Hardcore)
+- Ruído branco gerado localmente (Web Audio API) durante o foco — ativável nas configurações
 - Notificações do sistema ao completar Pomodoros e detectar postura incorreta
 - Estatísticas com gráficos (Pomodoros/dia, Focus Score, minutos focados)
 - Configurações persistidas: durações, thresholds de postura, intervalo de verificação
@@ -125,7 +126,8 @@ PosturePomodoro
 │       ├── usePosture.ts     WebSocket/polling para atualizações de postura
 │       ├── useDistractions.ts Verifica apps de distração em execução
 │       ├── useConfig.ts      Carrega e salva configurações
-│       └── useAlertSound.ts  Feedback de áudio ao bloquear
+│       ├── useAlertSound.ts  Feedback de áudio ao bloquear
+│       └── useWhiteNoise.ts  Ruído branco durante o foco (Web Audio API)
 │
 ├── src-tauri/                Backend Rust (Tauri v2)
 │   └── src/
@@ -168,6 +170,16 @@ Configurável em Settings > Postura.
 | None       | Sem controle de distração                                             |
 | Deep Focus | Pausa apps de música automaticamente                                  |
 | Hardcore   | Detecta e bloqueia apps como Spotify, Discord, Twitter, Netflix, etc. |
+
+#### Suporte por plataforma — pausa de música
+
+| Mecanismo           | macOS | Linux  | Windows        |
+|---------------------|-------|--------|----------------|
+| AppleScript         | ✓     | —      | —              |
+| `playerctl` (MPRIS) | —     | ✓ *    | —              |
+| WinRT MediaSession  | —     | —      | ✓ Win 10 1903+ |
+
+\* Linux requer `playerctl`: `sudo apt install playerctl` / `sudo pacman -S playerctl`
 
 ---
 
