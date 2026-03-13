@@ -100,3 +100,47 @@ pub fn check_and_pause_distractions(focus_mode: String) -> DistractionResult {
 
     result
 }
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Integration test: calls the real command function with focus_mode="none".
+    /// The early-return path touches no OS APIs, so it is safe and deterministic.
+    #[test]
+    fn focus_mode_none_returns_empty_result() {
+        let result = check_and_pause_distractions("none".to_string());
+        assert!(result.music_detected.is_empty());
+        assert!(result.music_paused.is_empty());
+        assert!(result.apps_detected.is_empty());
+    }
+
+    /// "deepFocus" is not "none" and not "hardcore" — music check runs but
+    /// apps_detected stays empty (no blocked-app scan in this mode).
+    #[test]
+    fn focus_mode_deep_focus_never_fills_apps_detected() {
+        // This calls running_processes() for real, which is safe (read-only).
+        let result = check_and_pause_distractions("deepFocus".to_string());
+        assert!(result.apps_detected.is_empty(),
+            "apps_detected should stay empty outside hardcore mode");
+    }
+
+    /// DistractionResult::default() must have all vecs empty.
+    #[test]
+    fn distraction_result_default_is_all_empty() {
+        let r = DistractionResult::default();
+        assert!(r.music_detected.is_empty());
+        assert!(r.music_paused.is_empty());
+        assert!(r.apps_detected.is_empty());
+    }
+
+    /// BLOCKED_APPS list must not be empty (regression guard).
+    #[test]
+    fn blocked_apps_list_is_not_empty() {
+        assert!(!BLOCKED_APPS.is_empty());
+    }
+}
