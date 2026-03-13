@@ -96,7 +96,7 @@ def _capture_loop() -> None:
     if not os.path.exists(MODEL_PATH):
         with _lock:
             _latest.update({
-                "posture": "unknown", "angle": 0,
+                "posture": "unknown", "score": 0,
                 "error": f"Model not found: {MODEL_PATH}. Run: bash scripts/setup-ai-service.sh",
             })
         return
@@ -105,14 +105,14 @@ def _capture_loop() -> None:
         base_options=BaseOptions(model_asset_path=MODEL_PATH),
         running_mode=mp_vision.RunningMode.IMAGE,
     )
-    cap = cv2.VideoCapture(0)
+    cap = cv2.VideoCapture(int(os.getenv("WEBCAM_INDEX", "0")))
 
     with mp_vision.PoseLandmarker.create_from_options(options) as landmarker:
         while _running:
             ret, frame = cap.read()
             if not ret:
                 with _lock:
-                    _latest.update({"posture": "unknown", "angle": 0, "error": "Camera not available"})
+                    _latest.update({"posture": "unknown", "score": 0, "error": "Camera not available"})
                 time.sleep(1)
                 continue
 
@@ -122,7 +122,7 @@ def _capture_loop() -> None:
 
             if not result.pose_landmarks:
                 with _lock:
-                    _latest.update({"posture": "unknown", "angle": 0, "error": None})
+                    _latest.update({"posture": "unknown", "score": 0, "error": None})
                 continue
 
             lm = result.pose_landmarks[0]
