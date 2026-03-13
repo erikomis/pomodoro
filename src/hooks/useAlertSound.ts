@@ -2,13 +2,9 @@ import { useEffect, useRef } from "react";
 
 const BEEP_INTERVAL_MS = 4000;
 
-/**
- * Plays a short beep at regular intervals while `active` is true.
- * Uses the Web Audio API — no backend needed.
- */
-export function useAlertSound(active) {
-  const ctxRef = useRef(null);
-  const intervalRef = useRef(null);
+export function useAlertSound(active: boolean): void {
+  const ctxRef = useRef<AudioContext | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   function beep() {
     try {
@@ -33,15 +29,15 @@ export function useAlertSound(active) {
 
   useEffect(() => {
     if (!active) {
-      clearInterval(intervalRef.current);
+      if (intervalRef.current) clearInterval(intervalRef.current);
       intervalRef.current = null;
       return;
     }
 
-    beep(); // imediato ao ativar
+    beep();
     intervalRef.current = setInterval(beep, BEEP_INTERVAL_MS);
     return () => {
-      clearInterval(intervalRef.current);
+      if (intervalRef.current) clearInterval(intervalRef.current);
       intervalRef.current = null;
     };
   }, [active]);
