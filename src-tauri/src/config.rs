@@ -20,6 +20,8 @@ pub struct AppConfig {
     pub focus_mode: String, // "none" | "deepFocus" | "videoAula" | "hardcore"
     pub notifications_enabled: bool,
     pub posture_check_interval: u32,
+    #[serde(default)]
+    pub white_noise_enabled: bool,
 }
 
 impl AppConfig {
@@ -35,6 +37,7 @@ impl AppConfig {
             focus_mode: "hardcore".to_string(),
             notifications_enabled: true,
             posture_check_interval: 2,
+            white_noise_enabled: false,
         }
     }
 }
