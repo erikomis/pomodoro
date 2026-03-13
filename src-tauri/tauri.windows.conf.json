@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "../ai-service/dist/ai-service.exe": "ai-service/dist/ai-service.exe"
+    }
+  }
+}
