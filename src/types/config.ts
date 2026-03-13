@@ -11,4 +11,5 @@ export interface AppConfig {
   focusMode: FocusMode;
   notificationsEnabled: boolean;
   postureCheckInterval: number;
+  whiteNoiseEnabled: boolean;
 }
