@@ -53,6 +53,17 @@ pub fn run() {
                 if let Some(state) = window.try_state::<AiServiceProcess>() {
                     if let Ok(mut guard) = state.0.lock() {
                         if let Some(child) = guard.as_mut() {
+                            // Send SIGTERM first so Python can release the camera
+                            // gracefully via the FastAPI shutdown event. Fall back
+                            // to SIGKILL after a short wait.
+                            #[cfg(unix)]
+                            {
+                                let pid = child.id().to_string();
+                                let _ = std::process::Command::new("kill")
+                                    .args(["-15", &pid])
+                                    .status();
+                                std::thread::sleep(std::time::Duration::from_millis(2500));
+                            }
                             let _ = child.kill();
                         }
                     }

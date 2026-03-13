@@ -41,6 +41,7 @@ app.add_middleware(
 _lock = threading.Lock()
 _latest: dict = {"posture": "unknown", "score": 0}
 _running = True
+_capture_thread: threading.Thread | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -107,37 +108,38 @@ def _capture_loop() -> None:
     )
     cap = cv2.VideoCapture(int(os.getenv("WEBCAM_INDEX", "0")))
 
-    with mp_vision.PoseLandmarker.create_from_options(options) as landmarker:
-        while _running:
-            ret, frame = cap.read()
-            if not ret:
+    try:
+        with mp_vision.PoseLandmarker.create_from_options(options) as landmarker:
+            while _running:
+                ret, frame = cap.read()
+                if not ret:
+                    with _lock:
+                        _latest.update({"posture": "unknown", "score": 0, "error": "Camera not available"})
+                    time.sleep(1)
+                    continue
+
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                result = landmarker.detect(mp_image)
+
+                if not result.pose_landmarks:
+                    with _lock:
+                        _latest.update({"posture": "unknown", "score": 0, "error": None})
+                    continue
+
+                lm = result.pose_landmarks[0]
+
+                # Landmarks used: 0=nose, 11=left_shoulder, 12=right_shoulder
+                score = _frontal_score(lm)
+                if score is None:
+                    with _lock:
+                        _latest.update({"posture": "unknown", "score": 0, "error": None})
+                    continue
+
                 with _lock:
-                    _latest.update({"posture": "unknown", "score": 0, "error": "Camera not available"})
-                time.sleep(1)
-                continue
-
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            result = landmarker.detect(mp_image)
-
-            if not result.pose_landmarks:
-                with _lock:
-                    _latest.update({"posture": "unknown", "score": 0, "error": None})
-                continue
-
-            lm = result.pose_landmarks[0]
-
-            # Landmarks used: 0=nose, 11=left_shoulder, 12=right_shoulder
-            score = _frontal_score(lm)
-            if score is None:
-                with _lock:
-                    _latest.update({"posture": "unknown", "score": 0, "error": None})
-                continue
-
-            with _lock:
-                _latest.update({"posture": None, "score": score, "error": None})
-
-    cap.release()
+                    _latest.update({"posture": None, "score": score, "error": None})
+    finally:
+        cap.release()
 
 
 # ---------------------------------------------------------------------------
@@ -146,14 +148,17 @@ def _capture_loop() -> None:
 
 @app.on_event("startup")
 async def startup() -> None:
-    t = threading.Thread(target=_capture_loop, daemon=True)
-    t.start()
+    global _capture_thread
+    _capture_thread = threading.Thread(target=_capture_loop, daemon=False)
+    _capture_thread.start()
 
 
 @app.on_event("shutdown")
 async def shutdown() -> None:
-    global _running
+    global _running, _capture_thread
     _running = False
+    if _capture_thread is not None:
+        _capture_thread.join(timeout=3)
 
 
 # ---------------------------------------------------------------------------
